@@ -12,14 +12,17 @@ const COMPONENT_SS_SIZE: usize = 32;
 /// Size in bytes of the hybrid shared secret, `hqc_ss || mlkem_ss`.
 pub const SHARED_SECRET_SIZE: usize = 2 * COMPONENT_SS_SIZE;
 
-/// Errors from parsing a key share. TLS answers both with an
-/// `illegal_parameter` alert (draft section 3.9).
+/// Errors from parsing a key share.
+///
+/// Answer both with an `illegal_parameter` alert (draft section 3.9). Match
+/// each variant by name: the draft requires `internal_error` if decapsulation
+/// itself fails, which cannot happen today but may get its own variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
     /// The share does not have the length the group requires.
     InvalidLength,
-    /// The encapsulation key failed the check in FIPS 203 section 7.2.
+    /// The ML-KEM encapsulation key failed the check in FIPS 203 section 7.2.
     InvalidEncapsulationKey,
 }
 
@@ -82,6 +85,10 @@ macro_rules! hybrid_group {
         impl $group {
             /// Generates a key pair. The client keeps the decapsulation key
             /// and sends the encapsulation key.
+            ///
+            /// `rng` cannot report an error. If your generator can fail, seed
+            /// an infallible one from it first and answer a failure with an
+            /// `internal_error` alert.
             pub fn generate_keypair_from_rng<R: CryptoRng + ?Sized>(
                 rng: &mut R,
             ) -> ($module::DecapsulationKey, $module::EncapsulationKey) {
@@ -155,6 +162,9 @@ macro_rules! hybrid_group {
 
                 /// Server side: encapsulates to both components. Returns the
                 /// server's key share and the shared secret.
+                ///
+                /// `rng` cannot report an error; see
+                #[doc = concat!("[`", stringify!($group), "::generate_keypair_from_rng`](super::", stringify!($group), "::generate_keypair_from_rng).")]
                 pub fn encapsulate_with_rng<R: CryptoRng + ?Sized>(
                     &self,
                     rng: &mut R,

@@ -11,7 +11,7 @@ Hybrid HQC and ML-KEM key exchange for TLS 1.3, built on the RustCrypto
 
 ## About
 
-This crate implements the key shares and shared secret of two groups from
+This crate implements the key share layout and shared secret of two groups from
 [draft-preussmattsson-tls-hqckem-03]:
 
 | Group | Type | Client share | Server share | Secret |
@@ -21,10 +21,11 @@ This crate implements the key shares and shared secret of two groups from
 
 The draft has no assigned code points yet. Method names follow `ml-kem`.
 
-- HQC comes first in every value, as the draft specifies.
-- `no_std`, no `unsafe`, and no allocator needed.
+- HQC comes first in every value.
+- `no_std`, no allocator, and no `unsafe` in this crate. Release builds need
+  about 250 KiB of stack on Arm64.
 - Make a new key share for every handshake. Decapsulation consumes the key.
-- The secret is only for the TLS 1.3 key schedule. Changing one half of the
+- Only for the TLS 1.3 or DTLS 1.3 key schedule. Changing one half of the
   ciphertext leaves the other half of the secret intact, so this is not a
   general-purpose KEM, and the `kem` traits are not implemented.
 
@@ -48,16 +49,17 @@ assert_eq!(client_secret.as_bytes(), server_secret.as_bytes());
 
 ## HQC version
 
-This crate follows the latest `hqc-kem` release, which does not support HQC
-v5.1 yet. It will not interoperate with implementations that do.
+`hqc-kem` 0.1.0-rc.2 implements HQC v5.0. The draft uses v5.1, so this release
+does not interoperate with implementations of it.
 
 ## ⚠️ Security Warning
 
 This is an alpha release for testing. **Do not use it to protect real data.**
-It has not been independently audited, and its API and wire format will change.
+Its API and wire format will change.
 
-It has not been tested against another implementation or in a full TLS
-handshake, or for timing leaks.
+TLS 1.3 handshakes pass with this crate on both sides. It has not been
+independently audited, or tested against another implementation or for timing
+leaks.
 
 ## Minimum Supported Rust Version
 
