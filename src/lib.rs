@@ -52,7 +52,10 @@ impl SharedSecret {
         &self.0
     }
 
-    fn from_components(hqc: &mut [u8], mlkem: &mut [u8]) -> Self {
+    fn from_components(
+        hqc: &mut [u8; COMPONENT_SS_SIZE],
+        mlkem: &mut [u8; COMPONENT_SS_SIZE],
+    ) -> Self {
         let mut out = Self([0u8; SHARED_SECRET_SIZE]);
         out.0[..COMPONENT_SS_SIZE].copy_from_slice(hqc);
         out.0[COMPONENT_SS_SIZE..].copy_from_slice(mlkem);
@@ -174,7 +177,7 @@ macro_rules! hybrid_group {
                     let mut ct = [0u8; CIPHERTEXT_SIZE];
                     ct[..HQC_CT_SIZE].copy_from_slice(&hqc_ct);
                     ct[HQC_CT_SIZE..].copy_from_slice(&mlkem_ct);
-                    let ss = SharedSecret::from_components(&mut hqc_ss, &mut mlkem_ss);
+                    let ss = SharedSecret::from_components(hqc_ss.as_mut(), mlkem_ss.as_mut());
                     (ct, ss)
                 }
             }
@@ -219,7 +222,7 @@ macro_rules! hybrid_group {
                     let mlkem_ct = Array::try_from(mlkem_ct).map_err(|_| Error::InvalidLength)?;
                     let mut hqc_ss = Decapsulate::decapsulate(&self.hqc, &hqc_ct);
                     let mut mlkem_ss = Decapsulate::decapsulate(&self.mlkem, &mlkem_ct);
-                    Ok(SharedSecret::from_components(&mut hqc_ss, &mut mlkem_ss))
+                    Ok(SharedSecret::from_components(hqc_ss.as_mut(), mlkem_ss.as_mut()))
                 }
             }
 

@@ -29,6 +29,12 @@ The draft has no assigned code points yet. Method names follow `ml-kem`.
   ciphertext leaves the other half of the secret intact, so this is not a
   general-purpose KEM, and the `kem` traits are not implemented.
 
+```toml
+[dependencies]
+ml-kem-hqc = "=0.1.0-alpha.1"
+rand = "0.10"
+```
+
 ```rust
 use ml_kem_hqc::{HqcKem192MlKem768, hqckem192_mlkem768::EncapsulationKey};
 
