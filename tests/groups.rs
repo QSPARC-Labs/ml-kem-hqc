@@ -138,34 +138,69 @@ macro_rules! group_tests {
                 );
             }
 
-            /// An ML-KEM coefficient of 4095 is not reduced mod q = 3329, so
-            /// the FIPS 203 section 7.2 check must fail.
+            /// The FIPS 203 section 7.2 check accepts ML-KEM coefficients up
+            /// to q - 1 = 3328 and rejects q and above, at both ends of the key.
             #[test]
             fn unreduced_mlkem_key_is_rejected() {
                 let (_, ek) = $group::generate_keypair_from_rng(&mut TestRng(5));
-                let mut bytes = ek.to_bytes();
-                bytes[HQC_EK_SIZE] = 0xff;
-                bytes[HQC_EK_SIZE + 1] = 0x0f;
-                assert_eq!(
-                    EncapsulationKey::new_from_slice(&bytes),
-                    Err(Error::InvalidEncapsulationKey)
-                );
+                // Each 3 bytes hold two 12-bit coefficients. A 32-byte seed
+                // follows the last one.
+                let last = ENCAPSULATION_KEY_SIZE - 32 - 3;
+                for (value, valid) in [(3328u16, true), (3329, false), (4095, false)] {
+                    let [low, high] = value.to_le_bytes();
+
+                    let mut first_coeff = ek.to_bytes();
+                    first_coeff[HQC_EK_SIZE] = low;
+                    first_coeff[HQC_EK_SIZE + 1] = (first_coeff[HQC_EK_SIZE + 1] & 0xf0) | high;
+
+                    let mut last_coeff = ek.to_bytes();
+                    last_coeff[last + 1] = (last_coeff[last + 1] & 0x0f) | (low << 4);
+                    last_coeff[last + 2] = (high << 4) | (low >> 4);
+
+                    for bytes in [first_coeff, last_coeff] {
+                        match EncapsulationKey::new_from_slice(&bytes) {
+                            Ok(ek) => {
+                                assert!(valid, "{value} accepted");
+                                assert_eq!(ek.to_bytes(), bytes);
+                            }
+                            Err(e) => {
+                                assert!(!valid, "{value} rejected");
+                                assert_eq!(e, Error::InvalidEncapsulationKey);
+                            }
+                        }
+                    }
+                }
             }
 
-            /// A changed ciphertext in either component gives a different
-            /// secret (implicit rejection), not an error.
+            /// A changed ciphertext is not an error. The secret is what the
+            /// components return for it: a different half for the changed
+            /// component, and the same half for the other.
             #[test]
             fn tampered_ciphertext_changes_the_secret() {
                 let generate = || $group::generate_keypair_from_rng(&mut TestRng(6));
+                let mut rng = TestRng(6);
+                let hqc_dk = <$hqc as Kem>::DecapsulationKey::generate_from_rng(&mut rng);
+                let mlkem_dk = <$mlkem as Kem>::DecapsulationKey::generate_from_rng(&mut rng);
                 let (_, ek) = generate();
                 let (ct, ss) = ek.encapsulate_with_rng(&mut TestRng(8));
-                for (pos, half) in [(0, 0..32), (HQC_CT_SIZE, 32..64)] {
+                for pos in [0, HQC_CT_SIZE - 1, HQC_CT_SIZE, CIPHERTEXT_SIZE - 1] {
                     let mut bad = ct;
                     bad[pos] ^= 1;
                     let out = generate().0.decapsulate(&bad).unwrap();
-                    assert_ne!(out.as_bytes()[half.clone()], ss.as_bytes()[half.clone()]);
-                    let other = if half.start == 0 { 32..64 } else { 0..32 };
-                    assert_eq!(out.as_bytes()[other.clone()], ss.as_bytes()[other]);
+                    let (hqc_ss, mlkem_ss) = out.as_bytes().split_at(32);
+
+                    let (hqc_ct, mlkem_ct) = bad.split_at(HQC_CT_SIZE);
+                    let hqc_ct = hqc_ct.try_into().unwrap();
+                    let mlkem_ct = mlkem_ct.try_into().unwrap();
+                    assert_eq!(hqc_ss, Decapsulate::decapsulate(&hqc_dk, hqc_ct).as_slice());
+                    assert_eq!(
+                        mlkem_ss,
+                        Decapsulate::decapsulate(&mlkem_dk, mlkem_ct).as_slice()
+                    );
+
+                    let in_hqc = pos < HQC_CT_SIZE;
+                    assert_eq!(hqc_ss != &ss.as_bytes()[..32], in_hqc, "byte {pos}");
+                    assert_eq!(mlkem_ss != &ss.as_bytes()[32..], !in_hqc, "byte {pos}");
                 }
             }
 
@@ -196,11 +231,19 @@ fn errors_have_messages() {
     );
 }
 
-/// Compiles only while these types are wiped on drop. `ml-kem` needs its
-/// `zeroize` feature for that; `hqc-kem` always wipes its keys.
+/// Checks types, not memory. The bound compiles only while a type is marked as
+/// wiped on drop, for which `ml-kem` needs its `zeroize` feature. `hqc-kem`
+/// keys wipe themselves in `Drop` but lack the marker, so for them this only
+/// checks that there is a destructor, not what it does.
 #[test]
-fn secrets_are_wiped_on_drop() {
+fn secret_types_have_destructors() {
     fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+    assert!(core::mem::needs_drop::<
+        <hqc_kem::Hqc192Params as Kem>::DecapsulationKey,
+    >());
+    assert!(core::mem::needs_drop::<
+        <hqc_kem::Hqc256Params as Kem>::DecapsulationKey,
+    >());
     wiped_on_drop::<ml_kem_hqc::SharedSecret>();
     wiped_on_drop::<<ml_kem::MlKem768 as Kem>::DecapsulationKey>();
     wiped_on_drop::<<ml_kem::MlKem1024 as Kem>::DecapsulationKey>();
