@@ -11,7 +11,7 @@ categories = ["cryptography", "no-std"]
 keywords = ["ml-kem", "hqc", "kem", "post-quantum", "tls"]
 
 [dependencies]
-hqc-kem = { version = "=0.1.0-rc.2", default-features = false, features = ["kem"] }
+hqc-kem = { version = "=0.1.0-rc.3", default-features = false, features = ["kem"] }
 kem = { version = "0.3", default-features = false }
 ml-kem = { version = "0.3.8", default-features = false, features = ["zeroize"] }
 rand_core = { version = "0.10", default-features = false }
